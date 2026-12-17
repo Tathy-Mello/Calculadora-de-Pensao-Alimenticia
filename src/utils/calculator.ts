@@ -571,6 +571,20 @@ export function executePensionCalculation(
     );
     inssCalculado = inssResult.valorInssFinal;
     inssBaseEfetiva = inssResult.baseInssEfetiva;
+    // Abate INSS já retido no recibo de férias (ex.: "inss ferias" = 80,56)
+    const inssFeriasJaDescontado = deductions
+      .filter(
+        (d) =>
+          d.id !== 'inss' &&
+          d.value > 0 &&
+          d.label.toLowerCase().includes('inss') &&
+          (d.label.toLowerCase().includes('ferias') || d.label.toLowerCase().includes('férias'))
+      )
+      .reduce((acc, d) => acc + d.value, 0);
+
+    if (identification.tipoCalculo === 'folha_mensal' && inssFeriasJaDescontado > 0) {
+      inssCalculado = round2(Math.max(0, inssCalculado - inssFeriasJaDescontado));
+    }
   }
 
   const inssDisponivelParaIrrf = inssCalculado;
