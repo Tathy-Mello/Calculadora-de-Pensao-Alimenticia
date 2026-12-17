@@ -813,6 +813,13 @@ export function executePensionCalculation(
         const k = effectiveRulePercentage / 100;
         const addVal = rule.ruleType === 'percentual_adicional' ? effectiveRuleAdditionalValue : 0;
 
+        // Padrão Senior/Rubi: com múltiplos filhos (ex.: 15% + 15%), usa o 1º filho
+        // na verificação inicial da faixa do IRRF (702,81 -> base 3.897,86 -> 0%)
+        const kRefFaixa =
+          isSplitBeneficiaries && rule.beneficiarios && rule.beneficiarios.length > 0
+            ? (rule.beneficiarios[0].percentual || 0) / 100
+            : k;
+
         let redutorValor = 0;
         if (irrfTable?.redutorAdicional?.ativo) {
           const red = irrfTable.redutorAdicional;
@@ -823,16 +830,16 @@ export function executePensionCalculation(
           }
         }
 
-        let pAlgebrico = (basePensaoSemIrrf * k + addVal);
+        let pAlgebrico = (basePensaoSemIrrf * kRefFaixa + addVal);
         if (irrfTable) {
           for (const faixa of irrfTable.faixas) {
             const aliquota = (faixa.aliquota || 0) / 100;
             const parcela = faixa.parcelaADeduzir || 0;
-            const denominador = 1 - (k * aliquota);
+            const denominador = 1 - (kRefFaixa * aliquota);
             if (denominador <= 0) continue;
 
             const irrfZero = Math.max(0, baseIrrfSemPensao * aliquota - parcela - redutorValor);
-            const pCand = (k * (basePensaoSemIrrf - irrfZero) + addVal) / denominador;
+            const pCand = (kRefFaixa * (basePensaoSemIrrf - irrfZero) + addVal) / denominador;
             const baseIrrfCand = baseIrrfSemPensao - pCand;
 
             const limiteMin = faixa.faixaInicial - 0.05;
@@ -859,11 +866,14 @@ export function executePensionCalculation(
             rule.roundingPolicy || 'padrao_2dec'
           );
           const pTemp = computePensionValue(inssCalculado, irrfTemp.valorIrrfFinal);
-          if (Math.abs(pTemp.valorAntesArred - pIter) < 0.0001) {
-            pIter = pTemp.valorAntesArred;
+          const pRef = isSplitBeneficiaries && pTemp.beneficiariesCalc.length > 0
+            ? pTemp.beneficiariesCalc[0].valorAntesArredondamento
+            : pTemp.valorAntesArred;
+          if (Math.abs(pRef - pIter) < 0.0001) {
+            pIter = pRef;
             break;
           }
-          pIter = pTemp.valorAntesArred;
+          pIter = pRef;
         }
 
         let pAjustado: number;
