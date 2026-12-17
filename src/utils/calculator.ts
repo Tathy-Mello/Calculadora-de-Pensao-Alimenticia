@@ -844,20 +844,38 @@ export function executePensionCalculation(
           }
         }
 
+        // Separa verbas da pensão que NÃO incidem IRRF (ex.: Abono Pecuniário nas férias)
+        const rendSemIrrfNaPensao = earnings
+          .filter((e) => e.includedInPensionBase && !e.incideIrrf && e.value > 0)
+          .reduce((acc, e) => acc + e.value, 0);
+
         let pAlgebrico = (basePensaoSemIrrf * kRefFaixa + addVal);
         if (irrfTable) {
           for (const faixa of irrfTable.faixas) {
             const aliquota = (faixa.aliquota || 0) / 100;
             const parcela = faixa.parcelaADeduzir || 0;
+            const deduzirIrrfFaixa = parcela + redutorValor;
             const denominador = 1 - (kRefFaixa * aliquota);
             if (denominador <= 0) continue;
 
-            const irrfZero = Math.max(0, baseIrrfSemPensao * aliquota - parcela - redutorValor);
-            const pCand = (kRefFaixa * (basePensaoSemIrrf - irrfZero) + addVal) / denominador;
+            // Fórmula exata do log Senior/Rubi (Folha e Férias com/sem Abono)
+            const basePensaoRubi =
+              verbasTributaveisIRRF +
+              rendSemIrrfNaPensao -
+              inssCalculado +
+              deduzirIrrfFaixa -
+              aliquota * verbasTributaveisIRRF +
+              aliquota * dedDepIRRF +
+              aliquota * inssCalculado;
+
+            const pCand = (basePensaoRubi * kRefFaixa + addVal) / denominador;
             const baseIrrfCand = baseIrrfSemPensao - pCand;
 
             const limiteMin = faixa.faixaInicial - 0.05;
-            const limiteMax = (faixa.faixaFinal === Infinity || faixa.faixaFinal <= 0) ? Infinity : faixa.faixaFinal + 0.05;
+            const limiteMax =
+              faixa.faixaFinal === Infinity || faixa.faixaFinal <= 0
+                ? Infinity
+                : faixa.faixaFinal + 0.05;
 
             if (baseIrrfCand >= limiteMin && baseIrrfCand <= limiteMax) {
               pAlgebrico = pCand;
